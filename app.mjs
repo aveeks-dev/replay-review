@@ -1,0 +1,69 @@
+import { review } from './model.mjs';
+
+const sample = [
+  {clock:'12:00',team:'HOME',type:'start'},
+  {clock:'11:51',team:'HOME',type:'miss'},
+  {clock:'11:47',team:'HOME',type:'offensive rebound'},
+  {clock:'11:41',team:'HOME',type:'made'},
+  {clock:'11:24',team:'AWAY',type:'miss'},
+  {clock:'11:17',team:'HOME',type:'turnover'},
+  {clock:'11:05',team:'AWAY',type:'made'},
+  {clock:'10:56',team:'AWAY',type:'offensive rebound'},
+  {clock:'10:48',team:'HOME',type:'made'}
+];
+const el = id => document.getElementById(id);
+let events = [];
+let findings = [];
+
+function element(tag, content, className) {
+  const node = document.createElement(tag);
+  node.textContent = content;
+  if (className) node.className = className;
+  return node;
+}
+
+function render() {
+  const categories = ['verified','inferred','conflict'];
+  el('stats').replaceChildren(...categories.map(status => element('span',
+    `${findings.filter(item => item.status === status).length} ${status}`, `badge ${status}`)));
+  const list = findings.flatMap((item, index) => {
+    if (el('issues').checked && item.status === 'verified') return [];
+    const event = events[index] ?? {};
+    const row = element('li', '');
+    row.append(element('time',typeof event.clock === 'string' ? event.clock : '—'), element('strong',
+      [event.team, event.type].filter(value => typeof value === 'string').join(' · ') || 'Invalid event'),
+      element('span',item.status,`badge ${item.status}`),
+      element('p',`${item.detail} Possession: ${item.possession ?? 'Unknown'}.`));
+    return [row];
+  });
+  if (!list.length) list.push(element('li','No matching events.'));
+  el('timeline').replaceChildren(...list);
+}
+
+function analyze() {
+  try {
+    const parsed = JSON.parse(el('feed').value);
+    if (!Array.isArray(parsed) || !parsed.length || parsed.length > 500) {
+      throw new Error('Enter an array of 1–500 events.');
+    }
+    const result = review(parsed);
+    events = parsed;
+    findings = result;
+    el('error').textContent = '';
+  } catch (error) {
+    events = [];
+    findings = [];
+    el('error').textContent = error.message;
+  }
+  render();
+}
+
+function restore() {
+  el('feed').value = '[\n' + sample.map(event => '  ' + JSON.stringify(event)).join(',\n') + '\n]';
+  el('issues').checked = false;
+  analyze();
+}
+el('run').addEventListener('click', analyze);
+el('reset').addEventListener('click', restore);
+el('issues').addEventListener('change', render);
+restore();
