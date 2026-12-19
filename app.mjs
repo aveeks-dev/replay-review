@@ -14,12 +14,41 @@ const sample = [
 const el = id => document.getElementById(id);
 let events = [];
 let findings = [];
+let selectedEvent = 0;
+const possessionCodes = { HOME: 'H', AWAY: 'A', LOOSE: 'L', UNKNOWN: '?' };
 
 function element(tag, content, className) {
   const node = document.createElement(tag);
   node.textContent = content;
   if (className) node.className = className;
   return node;
+}
+
+function describeEvent(event) {
+  const fields = [event?.clock, event?.team, event?.type];
+  return fields.filter(value => typeof value === 'string').join(' · ') || 'Invalid event';
+}
+
+function selectEvent(index) {
+  selectedEvent = index;
+  for (const [buttonIndex, button] of [...el('trace').children].entries()) {
+    button.setAttribute('aria-pressed', String(buttonIndex === index));
+  }
+  const finding = findings[index];
+  el('inspection').textContent = finding
+    ? `Event ${index + 1} · ${describeEvent(events[index])}. ${finding.detail} Possession: ${finding.possession}.`
+    : '';
+}
+
+function renderTrace() {
+  el('trace').replaceChildren(...findings.map((finding, index) => {
+    const button = element('button', possessionCodes[finding.possession], finding.status);
+    button.type = 'button';
+    button.setAttribute('aria-label', `Event ${index + 1}, ${describeEvent(events[index])}, ${finding.status}`);
+    button.addEventListener('click', () => selectEvent(index));
+    return button;
+  }));
+  selectEvent(selectedEvent);
 }
 
 function render() {
@@ -55,6 +84,8 @@ function analyze() {
     findings = [];
     el('error').textContent = error.message;
   }
+  selectedEvent = 0;
+  renderTrace();
   render();
 }
 
