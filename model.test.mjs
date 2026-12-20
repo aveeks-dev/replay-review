@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {review} from './model.mjs';
+import {review, proposeRepair} from './model.mjs';
 
 const events = (...rows) => rows.map(([clock, team, type]) => ({clock,team,type}));
 const states = results => results.map(({status,possession}) => [status,possession]);
@@ -69,4 +69,38 @@ test('empty review and missing initial event data produce stable results', () =>
   )])), [
     ['conflict','UNKNOWN'],['inferred','AWAY'],['verified','HOME'],['inferred','AWAY']
   ]);
+});
+
+test('audit repair reproduces the accepted possessions without inferred transitions', () => {
+  const original = events(
+    ['10:11','AWAY','defensive rebound'],
+    ['10:05','AWAY','miss'],
+    ['10:06','AWAY','made'],
+    ['9:50','HOME','turnover'],
+    ['9:48','AWAY','offensive rebound'],
+  );
+  const preserved = structuredClone(original);
+  const findings = review(original);
+  const {changes, feed} = proposeRepair(original, findings);
+  assert.deepEqual(original, preserved);
+  assert.deepEqual(changes.map(({ action, row, event }) => [action,row,event.type]), [
+    ['insert before',1,'start'], ['insert before',1,'miss'], ['exclude',3,'made'],
+    ['insert before',4,'defensive rebound'], ['insert before',5,'miss'],
+  ]);
+  const repaired = review(feed);
+  assert(repaired.every(row => row.status === 'verified'));
+  const inserted = new Set(changes.filter(change => change.action === 'insert before').map(change => change.event));
+  assert.deepEqual(repaired.filter((_, index) => !inserted.has(feed[index])).map(row => row.possession),
+    findings.filter(row => row.status !== 'conflict').map(row => row.possession));
+  assert.deepEqual(proposeRepair(feed).changes, []);
+});
+
+test('repair produces a stable feed for every three-event combination', () => {
+  const kinds = ['start','made','miss','offensive rebound','defensive rebound','turnover'];
+  const candidates = kinds.flatMap(type => ['HOME','AWAY'].map(team => ({team,type})));
+  for (const a of candidates) for (const b of candidates) for (const c of candidates) {
+    const original = [a,b,c].map((event,index) => ({...event,clock:`9:0${3-index}`}));
+    const {feed} = proposeRepair(original);
+    assert.deepEqual(proposeRepair(feed).changes, []);
+  }
 });
