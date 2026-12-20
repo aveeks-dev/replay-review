@@ -21,17 +21,17 @@ export function review(events) {
 
   return events.map(event => {
     const { clock, team, type } = event ?? {};
-    const report = (status, detail) => ({status, possession, detail});
+    const report = (status, detail, inserts = []) => ({status, possession, detail, inserts});
     const time = clockSeconds(clock);
     if (time === null) return report('conflict', 'Clock must use minutes and seconds, such as 9:04.');
     if (time > lastClock) return report('conflict', 'Clock increased after the previous accepted event.');
     if (!teams.has(team)) return report('conflict', 'Unknown team. Use HOME or AWAY.');
     if (!actions.has(type)) return report('conflict', 'Unrecognized event type.');
 
-    const accept = (status, detail) => {
+    const accept = (status, detail, inserts) => {
       lastClock = time;
       started = true;
-      return report(status, detail);
+      return report(status, detail, inserts);
     };
 
     if (type === 'start') {
@@ -53,16 +53,23 @@ export function review(events) {
       if (possession !== 'UNKNOWN' && possession !== offense) {
         return report('conflict', `This rebound implies a ${offense} miss, but ${possession} had the ball.`);
       }
+      const inserts = [];
+      const opening = possession === 'UNKNOWN';
+      if (opening) inserts.push({clock, team:offense, type:'start'});
+      inserts.push({clock, team:offense, type:'miss'});
       possession = team;
-      return accept('inferred', `Inferred an unlogged ${offense} miss from the rebound type.`);
+      return accept('inferred', `${opening ? `Inferred initial ${offense} possession. ` : ''}Inferred an unlogged ${offense} miss from the rebound type.`, inserts);
     }
 
     let inference;
+    let insertedEvent;
     if (possession === 'UNKNOWN') {
       inference = `Inferred initial ${team} possession from the first action.`;
+      insertedEvent = {clock, team, type:'start'};
     } else if (possession === 'LOOSE') {
       const rebound = team === shootingTeam ? 'offensive' : 'defensive';
       inference = `Inferred ${team} control after a missing ${rebound} rebound.`;
+      insertedEvent = {clock, team, type:`${rebound} rebound`};
     } else if (possession !== team) {
       return report('conflict', `${team} recorded a ${type} while ${possession} had possession.`);
     }
@@ -74,6 +81,25 @@ export function review(events) {
       : type === 'made'
         ? `${team} scores. ${possession} gets the ball.`
         : `${team} turns it over. ${possession} gets the ball.`;
-    return accept(inference ? 'inferred' : 'verified', inference ? `${inference} ${transition}` : transition);
+    return accept(inference ? 'inferred' : 'verified', inference ? `${inference} ${transition}` : transition, insertedEvent ? [insertedEvent] : []);
   });
+}
+
+/** Project the accepted timeline into a feed and record each hypothetical edit. */
+export function proposeRepair(events, findings = review(events)) {
+  const changes = [];
+  const feed = [];
+  findings.forEach((finding, index) => {
+    const row = index + 1;
+    if (finding.status === 'conflict') {
+      changes.push({action:'exclude', row, event:events[index], reason:finding.detail});
+      return;
+    }
+    for (const event of finding.inserts) {
+      changes.push({action:'insert before', row, event, reason:finding.detail});
+      feed.push(event);
+    }
+    feed.push(events[index]);
+  });
+  return {changes, feed};
 }

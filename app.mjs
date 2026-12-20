@@ -1,4 +1,4 @@
-import { review } from './model.mjs';
+import { review, proposeRepair } from './model.mjs';
 
 const sample = [
   {clock:'12:00',team:'HOME',type:'start'},
@@ -15,6 +15,7 @@ const el = id => document.getElementById(id);
 let events = [];
 let findings = [];
 let selectedEvent = 0;
+let repair = { changes:[], feed:[] };
 const possessionCodes = { HOME: 'H', AWAY: 'A', LOOSE: 'L', UNKNOWN: '?' };
 
 function element(tag, content, className) {
@@ -69,6 +70,30 @@ function render() {
   el('timeline').replaceChildren(...list);
 }
 
+function renderRepair() {
+  repair = proposeRepair(events, findings);
+  const count = repair.changes.length;
+  el('repair-count').textContent = count ? `· ${count} ${count === 1 ? 'change' : 'changes'}` : '';
+  el('download-repair').disabled = findings.length === 0;
+  el('repair-changes').replaceChildren(...repair.changes.map(change => {
+    const row = element('li', '');
+    const label = change.action === 'exclude' ? `Exclude row ${change.row}` : `Insert before row ${change.row}`;
+    row.append(element('strong', label), element('span', describeEvent(change.event)));
+    return row;
+  }));
+  if (!count) el('repair-changes').append(element('li', 'No proposed changes.'));
+}
+
+function downloadRepair() {
+  const blob = new Blob([JSON.stringify({version:1, ...repair}, null, 2) + '\n'], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'replay-review-audit.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function analyze() {
   try {
     const parsed = JSON.parse(el('feed').value);
@@ -87,6 +112,7 @@ function analyze() {
   selectedEvent = 0;
   renderTrace();
   render();
+  renderRepair();
 }
 
 function restore() {
@@ -97,4 +123,5 @@ function restore() {
 el('run').addEventListener('click', analyze);
 el('reset').addEventListener('click', restore);
 el('issues').addEventListener('change', render);
+el('download-repair').addEventListener('click', downloadRepair);
 restore();
