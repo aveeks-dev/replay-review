@@ -71,7 +71,8 @@ export function review(events) {
       inference = `Inferred ${team} control after a missing ${rebound} rebound.`;
       insertedEvent = {clock, team, type:`${rebound} rebound`};
     } else if (possession !== team) {
-      return report('conflict', `${team} recorded a ${type} while ${possession} had possession.`);
+      const action = type === 'turnover' ? 'turned it over' : type === 'miss' ? 'missed a shot' : 'scored';
+      return report('conflict', `${team} ${action} while ${possession} had possession.`);
     }
 
     shootingTeam = type === 'miss' ? team : undefined;
@@ -102,4 +103,34 @@ export function proposeRepair(events, findings = review(events)) {
     feed.push(events[index]);
   });
   return {changes, feed};
+}
+
+// Test one event label without editing the supplied data. Compare every
+// downstream finding, including changes to inferred steps and explanations.
+export const eventTypes = Object.freeze([...actions]);
+
+export function testCall(events, index, type) {
+  const source = events[index];
+  if (!Number.isInteger(index) || index < 0 || !source || !teams.has(source.team) ||
+      clockSeconds(source.clock) === null || !actions.has(type) || source.type === type) {
+    throw new RangeError('Choose a timed team event and a different event type.');
+  }
+  const candidate = events.slice();
+  candidate[index] = {...source, type};
+  const original = review(events);
+  const proposed = review(candidate);
+  const changes = [];
+  for (let i = index; i < events.length; i++) {
+    const before = original[i], after = proposed[i];
+    if (i === index || before.status !== after.status || before.possession !== after.possession ||
+        before.detail !== after.detail || JSON.stringify(before.inserts) !== JSON.stringify(after.inserts)) {
+      changes.push({row:i+1, before, after});
+    }
+  }
+  return {row:index+1, replacement:candidate[index], changes};
+}
+
+export function editableRows(events) {
+  return events.flatMap((event,index) =>
+    teams.has(event?.team) && clockSeconds(event.clock) !== null ? [index] : []);
 }
