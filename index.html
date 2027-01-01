@@ -1,8 +1,20 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Replay Review</title><link rel="stylesheet" href="style.css"><main>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Replay Review</title><link rel="stylesheet" href="style.css?v=3"><main>
 <header><a href="https://aveeks-dev.github.io/website/">← Portfolio</a></header>
-<p class="label">BASKETBALL EVENT AUDIT</p><h1>Replay Review</h1><p class="intro">Reconstruct possession from an incomplete play-by-play feed. Inspect each event to see where the feed supports a conclusion and where it needs review.</p>
-<div class="workspace"><section class="panel"><h2>Event feed</h2><label for="feed">Edit JSON or load the synthetic sample</label><textarea id="feed" spellcheck="false" rows="18"></textarea><div class="actions"><button id="run">Analyze feed</button><button id="reset">Restore sample</button></div><p id="error" role="alert"></p><details id="repair" class="repair"><summary>Proposed repair <span id="repair-count"></span></summary><p>Inserted events are hypotheses. They use the following event’s clock as a placeholder. Excluded rows remain in the downloaded change log.</p><ol id="repair-changes"></ol><button id="download-repair" type="button">Download audit JSON ↓</button></details></section>
-<section class="panel"><h2>Review timeline</h2><div id="stats" aria-live="polite"></div><label><input id="issues" type="checkbox"> Show only inference and conflicts</label><section class="trace" aria-labelledby="trace-title"><h3 id="trace-title">Possession after each event</h3><p class="trace-key">H Home · A Away · L Loose · ? Unknown</p><div id="trace"></div><p id="inspection" aria-live="polite"></p></section><ol id="timeline"></ol></section></div>
+<p class="label">BASKETBALL EVENT AUDIT</p><h1>Replay Review</h1><p class="intro">A rebound looks wrong. Change the call and follow the ball to the next shot. Start with the fictional teams below or paste a single period of your own.</p>
+<section class="panel experiment" id="scenario" aria-labelledby="question" hidden>
+<p class="label">WHAT IF / SINGLE EVENT</p>
+<h2 id="question">Would a different call fix the play?</h2>
+<p>Change one event type. The model replays the period and shows which later calls change. The original timeline and repair stay intact.</p>
+<div class="choice">
+<label>Recorded event<select id="source-row"></select></label>
+<label>Try instead<select id="alternative"></select></label>
+</div>
+<p id="impact" role="status"></p>
+<div id="changes"></div>
+<button type="button" id="download-comparison">Download comparison ↓</button>
+</section>
+<div class="workspace" id="workspace"><section class="panel"><h2>Event feed</h2><label for="feed">Edit JSON or load the synthetic sample</label><textarea id="feed" spellcheck="false" rows="18"></textarea><div class="actions"><button id="run">Analyze feed</button><button id="reset">Restore sample</button></div><p id="error" role="alert"></p><details id="repair" class="repair"><summary>Proposed repair <span id="repair-count"></span></summary><p>Inserted events are hypotheses. They use the following event’s clock as a placeholder. The audit includes the original input and a log of excluded rows. It ignores the what-if selection.</p><ol id="repair-changes"></ol><button id="download-repair" type="button">Download audit JSON ↓</button></details></section>
+<section class="panel"><h2>Original timeline</h2><p class="key">Verified means consistent with the model. Inferred means the model had to supply a missing event.</p><div id="stats" aria-live="polite"></div><label><input id="issues" type="checkbox"> Show only inference and conflicts</label><section class="trace" aria-labelledby="trace-title"><h3 id="trace-title">Possession after each event</h3><p class="trace-key">H Home · A Away · L Loose · ? Unknown</p><div id="trace"></div><p id="inspection" aria-live="polite"></p></section><ol id="timeline"></ol></section></div>
 
 <details><summary>Supported event format</summary><p>Submit an array of events from a single period in feed order. Every event has a countdown clock, HOME or AWAY team, and a type. Supported types are start, made, miss, offensive rebound, defensive rebound, and turnover.</p></details>
-</main><script type="module" src="app.mjs"></script></html>
+</main><script type="module" src="app.mjs?v=3"></script></html>

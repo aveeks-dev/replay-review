@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {review, proposeRepair} from './model.mjs';
+import {review, proposeRepair, testCall, editableRows, eventTypes} from './model.mjs';
 
 const events = (...rows) => rows.map(([clock, team, type]) => ({clock,team,type}));
 const states = results => results.map(({status,possession}) => [status,possession]);
@@ -102,5 +102,39 @@ test('repair produces a stable feed for every three-event combination', () => {
     const original = [a,b,c].map((event,index) => ({...event,clock:`9:0${3-index}`}));
     const {feed} = proposeRepair(original);
     assert.deepEqual(proposeRepair(feed).changes, []);
+  }
+});
+
+test('correcting a rebound can move the conflict to the next shot', () => {
+  const source = events(['11:05','AWAY','made'], ['10:56','AWAY','offensive rebound'], ['10:48','HOME','made']);
+  source[1].eventId = 125;
+  const saved = structuredClone(source);
+  const scenario = testCall(source,1,'defensive rebound');
+  assert.deepEqual(source,saved);
+  assert.equal(scenario.replacement.eventId,125);
+  assert.deepEqual(scenario.changes.map(c=>[c.row,c.before.status,c.after.status]),
+    [[2,'conflict','inferred'],[3,'verified','conflict']]);
+  assert.deepEqual(scenario.changes[0].after.inserts,[{clock:'10:56',team:'HOME',type:'miss'}]);
+  assert.equal(scenario.changes[1].after.possession,'AWAY');
+});
+
+test('review skips malformed rows and refuses invalid substitutions', () => {
+  const feed = [null, [], {team:'HOME',clock:'8:60'}, {team:'HOME',clock:'1:00',type:'made'}];
+  assert.deepEqual(editableRows(feed),[3]);
+  for(const i of [-1,0,1,2,4,3.1]) assert.throws(()=>testCall(feed,i,'start'),RangeError);
+  for(const type of ['made','dunk']) assert.throws(()=>testCall(feed,3,type),RangeError);
+});
+
+test('every substitution reports exactly the changed findings, even if possession stays the same', () => {
+  const source = events(['9:10','HOME','start'],['9:00','HOME','miss'],['8:50','AWAY','made'],
+    ['8:45','HOME','turnover'],['8:40','AWAY','defensive rebound']);
+  const before = review(source);
+  for (const index of editableRows(source)) for (const type of eventTypes) {
+    if (type === source[index].type) continue;
+    const {changes} = testCall(source,index,type);
+    const after = review(source.map((e,i)=>i===index?{...e,type}:e));
+    assert.deepEqual(changes.map(c=>c.row), after.flatMap((f,i)=>
+      i===index||JSON.stringify(f)!==JSON.stringify(before[i])?[i+1]:[]));
+    for (const change of changes) assert.deepEqual(change.after,after[change.row-1]);
   }
 });
